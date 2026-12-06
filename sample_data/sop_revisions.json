@@ -1,0 +1,80 @@
+[
+  {
+    "rev_id": "SOP-STER-201-v1",
+    "doc_family": "SOP-STER-201",
+    "version_num": 1,
+    "prev_rev_id": null,
+    "lifecycle_state": "SUPERSEDED",
+    "effective_from": "2025-01-01T00:00:00Z",
+    "retired_at": "2026-03-01T00:00:00Z",
+    "suite_clearance": "A_STERILE_FILL",
+    "security_tier": 3,
+    "title": "A级无菌灌装线灭菌釜F0放行与压差偏差处置规范(第一版)",
+    "body_text": "1. 湿热灭菌釜F0值低于12.0分钟时，允许直接重灭菌一次并按常规放行。2. A级层流区与B级背景区压差低于10Pa持续超过5分钟，应暂停灌装并记录DEV偏差单。"
+  },
+  {
+    "rev_id": "SOP-STER-201-v2",
+    "doc_family": "SOP-STER-201",
+    "version_num": 2,
+    "prev_rev_id": "SOP-STER-201-v1",
+    "lifecycle_state": "EFFECTIVE",
+    "effective_from": "2026-03-01T00:00:00Z",
+    "retired_at": null,
+    "suite_clearance": "A_STERILE_FILL",
+    "security_tier": 3,
+    "title": "A级无菌灌装线灭菌釜F0放行与压差偏差处置规范(第二版)",
+    "body_text": "1. 湿热灭菌釜F0值低于15.0分钟时严禁直接重灭菌放行，必须锁定该批次并由质量受权人QP启动CAPA调查。2. A级层流区与B级背景区正压差低于15Pa持续超过3分钟，立即中止灌装线并隔离受影响西林瓶。3. 压差恢复稳定且连续30分钟悬浮粒子监测合格后，方可经QA批准重启生产。"
+  },
+  {
+    "rev_id": "SOP-ASEP-108-v1",
+    "doc_family": "SOP-ASEP-108",
+    "version_num": 1,
+    "prev_rev_id": null,
+    "lifecycle_state": "RETIRED",
+    "effective_from": "2024-06-01T00:00:00Z",
+    "retired_at": "2026-01-15T00:00:00Z",
+    "suite_clearance": "B_ASEPTIC_PREP",
+    "security_tier": 2,
+    "title": "B级无菌配液罐在线清洗CIP残留限度规程(作废版)",
+    "body_text": "1. 配液罐CIP末次淋洗电导率低于5.0μS/cm即可判定清洁合格。2. 过滤器完整性泡点测试仅在批生产结束时执行一次。"
+  },
+  {
+    "rev_id": "SOP-ASEP-108-v2",
+    "doc_family": "SOP-ASEP-108",
+    "version_num": 2,
+    "prev_rev_id": "SOP-ASEP-108-v1",
+    "lifecycle_state": "EFFECTIVE",
+    "effective_from": "2026-01-15T00:00:00Z",
+    "retired_at": null,
+    "suite_clearance": "B_ASEPTIC_PREP",
+    "security_tier": 2,
+    "title": "B级无菌配液罐在线清洗CIP残留限度规程(现行版)",
+    "body_text": "1. 配液罐CIP末次注射用水淋洗电导率必须≤1.3μS/cm且TOC≤500ppb。2. 除菌级过滤器必须在灭菌前与灌装结束后执行双阶段起泡点完整性测试。3. 若起泡点低于设备厂家限值，该批次药液须全量报废不得二次过滤。"
+  },
+  {
+    "rev_id": "SOP-SOLID-305-v1",
+    "doc_family": "SOP-SOLID-305",
+    "version_num": 1,
+    "prev_rev_id": null,
+    "lifecycle_state": "EFFECTIVE",
+    "effective_from": "2025-09-01T00:00:00Z",
+    "retired_at": null,
+    "suite_clearance": "C_SOLID_DOSE",
+    "security_tier": 2,
+    "title": "C级固体制剂压片车间粉尘控制与片重差异复核规程",
+    "body_text": "1. 固体制剂压片室相对湿度须控制在35%至55%之间，捕尘器压差报警阈值设定为1800Pa。2. 抽检片重超出标示量±5.0%时应触发停机剔废并核查冲模磨损。"
+  },
+  {
+    "rev_id": "SOP-WH-402-v1",
+    "doc_family": "SOP-WH-402",
+    "version_num": 1,
+    "prev_rev_id": null,
+    "lifecycle_state": "EFFECTIVE",
+    "effective_from": "2025-05-01T00:00:00Z",
+    "retired_at": null,
+    "suite_clearance": "D_WAREHOUSE",
+    "security_tier": 1,
+    "title": "D级冷链成品库温度漂移隔离与待检区放行规程",
+    "body_text": "1. 冷库2℃至8℃监控探头超温超过15分钟时，WMS系统自动将托盘锁定为待调查状态。2. 解除锁定必须附带稳定性数据评估与QP电子签名。"
+  }
+]

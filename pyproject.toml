@@ -1,0 +1,13 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pharma_gmp_rag"
+version = "0.1.0"
+description = "Pharmaceutical GMP SOP multi-turn conversational RAG with suite clearance ACL and supersession invalidation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+pharma-gmp-rag = "pharma_gmp_rag.cli:main"

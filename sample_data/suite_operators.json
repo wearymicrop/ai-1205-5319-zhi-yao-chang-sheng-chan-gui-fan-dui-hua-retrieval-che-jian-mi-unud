@@ -1,0 +1,30 @@
+[
+  {
+    "operator_id": "OP-QP-001",
+    "role": "QUALIFIED_PERSON",
+    "primary_suite": "QA_RELEASE_GLOBAL",
+    "max_tier": 4,
+    "delegated_suites": []
+  },
+  {
+    "operator_id": "OP-FILL-102",
+    "role": "STERILE_SUPERVISOR",
+    "primary_suite": "A_STERILE_FILL",
+    "max_tier": 3,
+    "delegated_suites": []
+  },
+  {
+    "operator_id": "OP-SOLID-309",
+    "role": "TABLETING_LEAD",
+    "primary_suite": "C_SOLID_DOSE",
+    "max_tier": 2,
+    "delegated_suites": []
+  },
+  {
+    "operator_id": "OP-WH-415",
+    "role": "COLDCHAIN_CLERK",
+    "primary_suite": "D_WAREHOUSE",
+    "max_tier": 1,
+    "delegated_suites": []
+  }
+]

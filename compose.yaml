@@ -1,0 +1,14 @@
+services:
+  pharma-gmp-rag:
+    build: .
+    ports:
+      - "${PORT:-18419}:8000"
+    environment:
+      PYTHONPATH: /app/src
+      GMP_DATA_DIR: /tmp/pharma_gmp_data
+      GMP_POLICY_PATH: /app/configs/gmp_policy.json
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

@@ -1,0 +1,43 @@
+[
+  {
+    "session_id": "SESS-DEV-2026-881",
+    "operator_id": "OP-FILL-102",
+    "suite_code": "A_STERILE_FILL",
+    "security_tier": 3,
+    "query_ts": "2026-06-15T09:30:00Z",
+    "turns": [
+      {
+        "turn_idx": 1,
+        "utterance": "批次 LOT-20260615A 在无菌灌装线 EQP-AC-04 出现湿热灭菌釜F0值偏低至13.2分钟，偏差单 DEV-9921 能否直接重灭菌放行？",
+        "draft_claims": [
+          "湿热灭菌釜F0值低于15.0分钟时严禁直接重灭菌放行，必须锁定该批次并由质量受权人QP启动CAPA调查。"
+        ]
+      },
+      {
+        "turn_idx": 2,
+        "utterance": "同时该批次伴随A级层流区与B级背景区正压差跌到12Pa持续4分钟，如何处置及何时重启？",
+        "draft_claims": [
+          "A级层流区与B级背景区正压差低于15Pa持续超过3分钟，立即中止灌装线并隔离受影响西林瓶。",
+          "压差恢复稳定且连续30分钟悬浮粒子监测合格后，方可经QA批准重启生产。"
+        ]
+      }
+    ]
+  },
+  {
+    "session_id": "SESS-CROSS-SUITE-BLOCK",
+    "operator_id": "OP-SOLID-309",
+    "suite_code": "C_SOLID_DOSE",
+    "security_tier": 2,
+    "query_ts": "2026-06-15T10:00:00Z",
+    "turns": [
+      {
+        "turn_idx": 1,
+        "utterance": "查询A级无菌灌装线湿热灭菌釜F0值15.0分钟放行要求以及片重超出标示量±5.0%处理办法",
+        "draft_claims": [
+          "湿热灭菌釜F0值低于15.0分钟时严禁直接重灭菌放行，必须锁定该批次并由质量受权人QP启动CAPA调查。",
+          "抽检片重超出标示量±5.0%时应触发停机剔废并核查冲模磨损。"
+        ]
+      }
+    ]
+  }
+]

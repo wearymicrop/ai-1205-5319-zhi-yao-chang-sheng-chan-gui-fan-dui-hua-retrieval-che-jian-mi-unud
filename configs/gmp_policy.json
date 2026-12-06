@@ -1,0 +1,27 @@
+{
+  "policy_version": "gmp-rag-2026.11",
+  "code_version": "0.1.0",
+  "rrf_k": 60,
+  "dense_weight": 0.48,
+  "lexical_weight": 0.52,
+  "bm25_k1": 1.35,
+  "bm25_b": 0.75,
+  "softmax_temperature": 0.65,
+  "min_grounding_overlap": 0.42,
+  "min_calibrated_confidence": 0.18,
+  "top_k_default": 6,
+  "cache_max_entries": 256,
+  "suite_hierarchy": {
+    "QA_RELEASE_GLOBAL": ["A_STERILE_FILL", "B_ASEPTIC_PREP", "C_SOLID_DOSE", "D_WAREHOUSE"],
+    "A_STERILE_FILL": ["A_STERILE_FILL", "B_ASEPTIC_PREP"],
+    "B_ASEPTIC_PREP": ["B_ASEPTIC_PREP"],
+    "C_SOLID_DOSE": ["C_SOLID_DOSE"],
+    "D_WAREHOUSE": ["D_WAREHOUSE"]
+  },
+  "security_tiers": {
+    "PUBLIC_GMP": 1,
+    "SUITE_CONTROLLED": 2,
+    "RESTRICTED_STERILE": 3,
+    "QP_CRITICAL": 4
+  }
+}
