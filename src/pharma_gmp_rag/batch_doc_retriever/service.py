@@ -28,6 +28,12 @@ class BatchDocRetrieverService:
         self.shield_service = shield_service
         self.policy = policy or PolicyConfig()
         self._cache: OrderedDict[str, RetrievalBundle] = OrderedDict()
+        # A delegation issue/revoke immediately drops cached retrieval results
+        # so restricted clauses are never recalled under a stale ACL digest.
+        self.acl_service.register_invalidation_hook(self._on_acl_delegation_change)
+
+    def _on_acl_delegation_change(self, grant_id: str) -> None:
+        self.clear_cache()
 
     def clear_cache(self) -> None:
         self._cache.clear()
@@ -64,9 +70,13 @@ class BatchDocRetrieverService:
             )
 
         # Stage 1: ACL storage-boundary pre-filter BEFORE any scoring.
+        # The same per-suite ceiling adjudicates the SQL boundary and the
+        # per-clause predicate, so an allowed release clause can never be
+        # stripped here and a denied clause can never enter the candidate set.
         suite_clauses = self.store.fetch_clauses_by_suites(
             list(prefilter.allowed_suites),
             prefilter.max_tier,
+            tier_by_suite=dict(prefilter.effective_tier_by_suite),
         )
         permitted_clauses, _ = self.acl_service.prefilter_clauses(
             request.credential,

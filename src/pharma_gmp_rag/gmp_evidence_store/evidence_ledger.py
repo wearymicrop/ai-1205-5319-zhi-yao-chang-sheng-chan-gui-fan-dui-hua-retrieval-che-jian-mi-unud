@@ -10,12 +10,47 @@ from ..core.gmp_sqlite import GmpLedgerStore
 from ..qa_turn_resolver.contracts import TurnMemoryEntry
 from ..qa_turn_resolver.service import QaTurnResolverService
 from ..sop_version_chain.service import SopVersionChainService
-from ..suite_clearance_acl.contracts import SuiteCredential
+from ..suite_clearance_acl.contracts import (
+    DelegatedGrant,
+    DelegationSnapshot,
+    SuiteCredential,
+)
 from .contracts import (
     AuditReplayDiff,
     ComplianceSessionInput,
     ComplianceVerificationReport,
 )
+
+
+def _freeze_credential(
+    credential: SuiteCredential,
+    query_ts: str,
+    retriever_service: BatchDocRetrieverService,
+) -> tuple[SuiteCredential, DelegationSnapshot | None]:
+    """Attach an authoritative delegation snapshot to the credential.
+
+    A credential already carrying a frozen snapshot (replay path) is used
+    verbatim. Otherwise the live ACL registry snapshot at the query instant is
+    captured once and embedded, so the verdict stays replayable even after the
+    delegation is later revoked or its window elapses.
+    """
+    if credential.delegation_snapshot is not None:
+        return credential, credential.delegation_snapshot
+
+    registry = getattr(retriever_service.acl_service, "registry", None)
+    if registry is None:
+        return credential, None
+
+    snapshot = registry.snapshot(credential.operator_id, query_ts)
+    frozen = SuiteCredential(
+        operator_id=credential.operator_id,
+        role=credential.role,
+        primary_suite=credential.primary_suite,
+        max_tier=credential.max_tier,
+        delegated_grants=tuple(v.to_grant() for v in snapshot.views),
+        delegation_snapshot=snapshot,
+    )
+    return frozen, snapshot
 
 
 def execute_compliance_pipeline(
@@ -35,10 +70,16 @@ def execute_compliance_pipeline(
         history=list(session_input.history),
     )
 
+    credential, delegation_snapshot = _freeze_credential(
+        session_input.credential,
+        session_input.query_ts,
+        retriever_service,
+    )
+
     req = RetrievalRequest(
         query_text=resolved.rewritten_query,
         query_terms=resolved.query_terms,
-        credential=session_input.credential,
+        credential=credential,
         query_ts=session_input.query_ts,
         top_k=session_input.top_k,
     )
@@ -90,6 +131,24 @@ def execute_compliance_pipeline(
                 }
                 for c in session_input.draft_claims
             ],
+            # Frozen delegation + revocation snapshot: point-in-time replay
+            # must not retroactively invalidate a delegation valid at query_ts.
+            "delegation_grants": [
+                {
+                    "grant_id": g.grant_id,
+                    "operator_id": g.operator_id,
+                    "suite_code": g.suite_code,
+                    "granted_at": g.granted_at,
+                    "expires_at": g.expires_at,
+                    "max_tier": int(g.max_tier),
+                    "revoked_at": g.revoked_at,
+                    "revoked_by": g.revoked_by,
+                }
+                for g in credential.delegated_grants
+            ],
+            "delegation_snapshot": delegation_snapshot.to_dict()
+            if delegation_snapshot is not None
+            else None,
         },
         "turn_resolution": resolved.to_dict(),
         "retrieval": bundle.to_dict(),
@@ -163,12 +222,49 @@ def replay_audit_record(
         )
         for c in inp.get("draft_claims", [])
     )
-    cred = SuiteCredential(
-        operator_id=str(inp["operator_id"]),
-        role=str(inp["role"]),
-        primary_suite=str(inp["primary_suite"]),
-        max_tier=int(inp["max_tier"]),
-    )
+
+    snapshot_payload = inp.get("delegation_snapshot")
+    replay_at_original = replay_ts is None or str(replay_ts) == str(inp["query_ts"])
+    if snapshot_payload is not None and replay_at_original:
+        # Replay at the recorded query instant: the frozen snapshot is
+        # authoritative. A delegation later revoked must still adjudicate as
+        # valid for this point in time.
+        frozen_snapshot = DelegationSnapshot.from_dict(snapshot_payload)
+        cred = SuiteCredential(
+            operator_id=str(inp["operator_id"]),
+            role=str(inp["role"]),
+            primary_suite=str(inp["primary_suite"]),
+            max_tier=int(inp["max_tier"]),
+            delegated_grants=tuple(v.to_grant() for v in frozen_snapshot.views),
+            delegation_snapshot=frozen_snapshot,
+        )
+    else:
+        # Forward-time replay (or legacy record without snapshot): fall back to
+        # persisted grant list, then the live registry, so time-window/
+        # revocation drift at the new instant is still observable.
+        grants = tuple(
+            DelegatedGrant(
+                suite_code=str(g["suite_code"]),
+                granted_at=str(g["granted_at"]),
+                expires_at=str(g["expires_at"]),
+                max_tier=int(g.get("max_tier", 2)),
+                grant_id=str(g.get("grant_id", "")),
+                operator_id=str(g.get("operator_id", "")),
+                revoked_at=g.get("revoked_at"),
+                revoked_by=str(g.get("revoked_by", "")),
+            )
+            for g in inp.get("delegation_grants", [])
+        )
+        registry = getattr(retriever_service.acl_service, "registry", None)
+        if not grants and registry is not None:
+            grants = registry.grants_for(str(inp["operator_id"]))
+        cred = SuiteCredential(
+            operator_id=str(inp["operator_id"]),
+            role=str(inp["role"]),
+            primary_suite=str(inp["primary_suite"]),
+            max_tier=int(inp["max_tier"]),
+            delegated_grants=grants,
+        )
 
     replayed = execute_compliance_pipeline(
         ComplianceSessionInput(

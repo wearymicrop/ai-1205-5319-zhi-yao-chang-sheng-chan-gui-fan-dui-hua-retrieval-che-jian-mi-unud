@@ -325,11 +325,27 @@ class GmpLedgerStore:
         self,
         allowed_suites: list[str],
         max_tier: int,
+        tier_by_suite: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
-        """Pre-filter clauses at the storage boundary by suite clearance and tier."""
+        """Pre-filter clauses at the storage boundary by suite clearance and tier.
+
+        When ``tier_by_suite`` is supplied, each suite is bounded by its own
+        effective ceiling (a delegation order may raise one suite above the
+        operator's post tier without raising any other). The single-tier
+        ``max_tier`` path is retained for backward compatibility and applies
+        one global ceiling. The SQL never over-fetches beyond what the
+        per-clause ACL predicate would subsequently permit.
+        """
         if not allowed_suites:
             return []
-        placeholders = ",".join("?" for _ in allowed_suites)
+        caps = tier_by_suite or {}
+        clauses_sql: list[str] = []
+        params: list[Any] = []
+        for suite in allowed_suites:
+            cap = int(caps.get(suite, max_tier)) if caps else int(max_tier)
+            clauses_sql.append("(r.suite_clearance = ? AND r.security_tier <= ?)")
+            params.extend([suite, cap])
+        suite_predicate = " OR ".join(clauses_sql)
         sql = f"""
             SELECT
                 c.clause_id, c.rev_id, c.seq_no, c.char_start, c.char_end,
@@ -338,11 +354,9 @@ class GmpLedgerStore:
                 r.effective_from, r.retired_at, r.suite_clearance, r.security_tier, r.title
             FROM sop_clauses c
             JOIN sop_revisions r ON c.rev_id = r.rev_id
-            WHERE r.suite_clearance IN ({placeholders})
-              AND r.security_tier <= ?
+            WHERE ({suite_predicate})
             ORDER BY c.clause_id ASC
         """
-        params: list[Any] = list(allowed_suites) + [int(max_tier)]
         with self.read_conn() as conn:
             rows = conn.execute(sql, params).fetchall()
             result = []

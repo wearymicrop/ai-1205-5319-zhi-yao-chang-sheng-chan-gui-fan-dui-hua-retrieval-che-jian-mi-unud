@@ -36,10 +36,14 @@
 | 多路异构分数融合与位置纠偏 | BM25 与余弦相似度量纲不同直接线性相加；直觉处理易导致：BM25 数值范围压制致密余弦相似度 | 采用加权 RRF 倒数排名融合并以 `clause_id` 作确定性平局决胜 | `src/pharma_gmp_rag/batch_doc_retriever/hybrid_fusion.py:114` | `tests/test_batch_doc_retriever.py::TestBatchDocRetriever::test_hybrid_rrf_fuses_dense_and_lexical_deterministically` |
 | 单条与拼批推理结果一致性 | 批量查询或输入文档顺序扰动引起打分/排序漂移；直觉处理易导致：依输入列表顺序列举并受浮点累加顺序影响 | 按 `clause_id` 规范排序后再计算并保证单条与批量结果一致 | `src/pharma_gmp_rag/batch_doc_retriever/hybrid_fusion.py:114` | `tests/test_batch_doc_retriever.py::TestBatchDocRetriever::test_batch_and_permutation_invariance` |
 | 版本与参数变更缓存自动失效 | SOP 作废换版或检索超参变更后仍命中旧缓存；直觉处理易导致：继续返回已作废条款或旧权重排序结果 | 缓存键绑定 `SHA-256(code_version, acl_digest, corpus_digest, policy_digest)` 自动失效 | `src/pharma_gmp_rag/batch_doc_retriever/hybrid_fusion.py:90` | `tests/test_batch_doc_retriever.py::TestBatchDocRetriever::test_cache_invalidated_on_sop_retirement_and_policy_change` |
+| 委派密级高于岗位的统一封顶 | 按岗位全局封顶会把应急支援所需的高密级放行条款在存储边界删空，按委派单全局放开又会越权扩散到其它车间；直觉处理易导致：预过滤与单条鉴权各用一套上限给出矛盾裁决 | 岗位本职车间按岗位 `max_tier` 封顶，生效委派单仅把被委派车间封顶放开至委派 `max_tier`；前置过滤与单条鉴权共用 `effective_tier_by_suite` 同一上限 | `src/pharma_gmp_rag/suite_clearance_acl/clearance_matrix.py` | `tests/test_suite_clearance_acl.py::TestDelegationCeilingAdjudication::test_prefilter_and_single_clause_share_one_ceiling` |
+| 委派吊销即时失效与原时点回放 | 吊销后旧缓存仍召回受限条款，或事后吊销被回放逻辑溯及既往地判当时有效委派失效；直觉处理易导致：越权泄露或合规结论被翻转 | 登记簿签发/吊销单调推进 `revision` 并触发缓存清空回调；审计内嵌 `DelegationSnapshot`，原 `query_ts` 回放以快照为权威，半开窗口与吊销时点按 UTC 裁决 | `src/pharma_gmp_rag/suite_clearance_acl/delegation_registry.py` `src/pharma_gmp_rag/gmp_evidence_store/evidence_ledger.py` | `tests/test_delegation_lifecycle.py::TestDelegationLifecycle::test_audit_snapshot_replays_valid_delegation_after_revocation` |
 
 ## 4. 核心不变式与一致性约束
 
-- 权限隔离不变量：任意给定车间凭据检索结果中，绝不允许出现不在 `PreFilterSpec.allowed_suites` 内或超出 `max_tier` 的条款。
+- 权限隔离不变量：任意给定车间凭据检索结果中，绝不允许出现不在 `PreFilterSpec.allowed_suites` 内或超出该车间 `effective_tier_by_suite` 封顶的条款。
+- 统一封顶不变量：存储边界前置过滤与单条鉴权由同一套每车间生效封顶推导；按委派单放开的高密级放行条款不会被预过滤删空，被拒条款也不会进入候选集。委派提权仅作用于被委派车间（含层级下游），不外溢至岗位本职或其它车间。
+- 委派可回放不变量：审计报告内嵌 `DelegationSnapshot`；以原 `query_ts` 回放时，后到的吊销/到期不得把当时有效的委派判失效。委派登记簿的每次签发/吊销单调推进 `revision` 并同步清空检索缓存，重算后不再召回受限条款。
 - 版本生效不变量：同一 `doc_family` 内在任意 UTC 时点至多存在一份 `EFFECTIVE` 修订版；任何 `RETIRED`/`SUPERSEDED` 条款不得进入活跃检索命中或通过逐句核验。
 - 数值校准不变量：`stable_softmax` 在 `±500` 极端输入下总和严格等于 `1.0` 且无 `NaN/Inf`。
 

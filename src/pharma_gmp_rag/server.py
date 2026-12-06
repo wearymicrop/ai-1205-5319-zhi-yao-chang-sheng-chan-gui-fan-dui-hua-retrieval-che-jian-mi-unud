@@ -21,7 +21,13 @@ from .core.gmp_sqlite import LedgerStorageError, OptimisticRevisionConflict
 from .gmp_evidence_store.contracts import ComplianceSessionInput
 from .qa_turn_resolver.contracts import TurnMemoryEntry
 from .sop_version_chain.contracts import IntervalOverlapError, SopRevisionSpec
-from .suite_clearance_acl.contracts import DelegatedGrant, SuiteCredential
+from .suite_clearance_acl.contracts import (
+    DelegatedGrant,
+    DelegationOrder,
+    DelegationSnapshot,
+    SuiteCredential,
+)
+from .suite_clearance_acl.delegation_registry import DelegationRegistryError
 
 ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "summary": "Liveness and WAL corpus digest probe"},
@@ -29,6 +35,9 @@ ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/api/sops", "summary": "List SOP revisions and chain audit"},
     {"method": "POST", "path": "/api/sops/promote", "summary": "CAS promote/retire an SOP revision"},
     {"method": "POST", "path": "/api/acl/check", "summary": "Evaluate suite clearance pre-filter"},
+    {"method": "GET", "path": "/api/delegations", "summary": "List delegation orders and revocations"},
+    {"method": "POST", "path": "/api/delegations/issue", "summary": "Issue a cross-suite temporary delegation order"},
+    {"method": "POST", "path": "/api/delegations/revoke", "summary": "Revoke a delegation order and invalidate caches"},
     {"method": "POST", "path": "/api/retrieve", "summary": "Execute pre-filtered hybrid RRF clause search"},
     {"method": "POST", "path": "/api/verify", "summary": "Run full multi-turn GMP compliance verification"},
     {"method": "GET", "path": "/api/evidence/<audit_id>", "summary": "Retrieve stored compliance audit record"},
@@ -44,8 +53,18 @@ def _parse_credential(raw: dict[str, Any]) -> SuiteCredential:
             granted_at=str(g["granted_at"]),
             expires_at=str(g["expires_at"]),
             max_tier=int(g.get("max_tier", 2)),
+            grant_id=str(g.get("grant_id", "")),
+            operator_id=str(g.get("operator_id", raw.get("operator_id", "OP-ANON"))),
+            revoked_at=g.get("revoked_at"),
+            revoked_by=str(g.get("revoked_by", "")),
         )
         for g in raw.get("delegated_grants", [])
+    )
+    snapshot_raw = raw.get("delegation_snapshot")
+    snapshot = (
+        DelegationSnapshot.from_dict(snapshot_raw)
+        if snapshot_raw
+        else None
     )
     return SuiteCredential(
         operator_id=str(raw.get("operator_id", "OP-ANON")),
@@ -53,6 +72,7 @@ def _parse_credential(raw: dict[str, Any]) -> SuiteCredential:
         primary_suite=str(raw["primary_suite"]),
         max_tier=int(raw.get("max_tier", 1)),
         delegated_grants=grants,
+        delegation_snapshot=snapshot,
     )
 
 
@@ -119,6 +139,39 @@ class GmpApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"revisions": revs, "chain_audit": audit})
             return
 
+        if path == "/api/delegations":
+            operator_id = qs.get("operator_id", [None])[0]
+            acl = self.ctx.runtime["acl"]
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "registry_revision": acl.registry.revision,
+                    "orders": [
+                        {
+                            "grant_id": o.grant_id,
+                            "operator_id": o.operator_id,
+                            "suite_code": o.suite_code,
+                            "granted_at": o.granted_at,
+                            "expires_at": o.expires_at,
+                            "max_tier": o.max_tier,
+                            "issued_by": o.issued_by,
+                            "reason": o.reason,
+                        }
+                        for o in acl.registry.list_orders(operator_id)
+                    ],
+                    "revocations": [
+                        {
+                            "grant_id": r.grant_id,
+                            "revoked_at": r.revoked_at,
+                            "revoked_by": r.revoked_by,
+                            "reason": r.reason,
+                        }
+                        for r in acl.registry.list_revocations()
+                    ],
+                },
+            )
+            return
+
         if m := _EVIDENCE_PATH_RE.match(path):
             audit_id = m.group(1)
             rec = self.ctx.runtime["evidence"].get_audit(audit_id)
@@ -167,6 +220,48 @@ class GmpApiHandler(BaseHTTPRequestHandler):
                         "reason_code": decision.reason_code,
                         "allowed_suites": list(spec.allowed_suites),
                         "acl_digest": spec.acl_digest,
+                    },
+                )
+                return
+
+            if path == "/api/delegations/issue":
+                order = DelegationOrder(
+                    grant_id=str(body["grant_id"]),
+                    operator_id=str(body["operator_id"]),
+                    suite_code=str(body["suite_code"]),
+                    granted_at=str(body["granted_at"]),
+                    expires_at=str(body["expires_at"]),
+                    max_tier=int(body["max_tier"]),
+                    issued_by=str(body.get("issued_by", "")),
+                    reason=str(body.get("reason", "")),
+                )
+                self.ctx.runtime["acl"].issue_delegation(order)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "status": "ISSUED",
+                        "grant_id": order.grant_id,
+                        "registry_revision": self.ctx.runtime["acl"].registry.revision,
+                    },
+                )
+                return
+
+            if path == "/api/delegations/revoke":
+                cache_before = len(self.ctx.runtime["retriever"]._cache)  # noqa: SLF001
+                record = self.ctx.runtime["acl"].revoke_delegation(
+                    grant_id=str(body["grant_id"]),
+                    revoked_at=str(body["revoked_at"]),
+                    revoked_by=str(body.get("revoked_by", "")),
+                    reason=str(body.get("reason", "")),
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "status": "REVOKED",
+                        "grant_id": record.grant_id,
+                        "revoked_at": record.revoked_at,
+                        "registry_revision": self.ctx.runtime["acl"].registry.revision,
+                        "cache_entries_cleared": cache_before,
                     },
                 )
                 return
@@ -230,6 +325,8 @@ class GmpApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "reason_code": "CAS_CONFLICT"})
         except IntervalOverlapError as exc:
             self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "reason_code": "INTERVAL_OVERLAP"})
+        except DelegationRegistryError as exc:
+            self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "reason_code": "DELEGATION_CONFLICT"})
         except (KeyError, ValueError, LedgerStorageError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
